@@ -214,6 +214,8 @@
         <table><tbody id="catBody"></tbody></table>
       </div>
       <button class="btn ghost full" id="csvYearBtn">⬇️ ייצוא כל השנה לאקסל (CSV)</button>
+      <button class="btn ghost full" style="margin-top:10px" id="driveAllBtn">☁️ גיבוי לגוגל דרייב של כל מה שעוד לא גובה</button>
+      <div id="driveAllMsg" class="hint" style="text-align:center"></div>
     </section>
   </div>
 
@@ -407,10 +409,12 @@ $('#txForm').addEventListener('submit', async e => {
       file_path,
       needs_review: false   // שמירה מהטופס = הפרטים נבדקו
     };
-    const res = id ? await sb.from('transactions').update(rec).eq('id', id)
-                   : await sb.from('transactions').insert(rec);
+    if (picked) rec.drive_file_id = null; // קובץ חדש = צריך לגבות שוב
+    const res = id ? await sb.from('transactions').update(rec).eq('id', id).select('id').single()
+                   : await sb.from('transactions').insert(rec).select('id').single();
     if (res.error) throw res.error;
     toast(id ? 'עודכן ✓' : 'נשמר ✓');
+    if (file_path && (picked || !id)) backupToDrive(res.data.id); // ברקע, בלי לחכות
     const keepKind = kind; resetForm(); setKind(keepKind);
     if (+date.slice(0,4) !== year) { year = +date.slice(0,4); fillYearSelects(); }
     await loadYear();
@@ -489,7 +493,7 @@ function renderList(){
         <div class="amt ${r.kind}">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</div>
         <div class="actions">
           ${r.needs_review ? `<button class="icon" data-ok="${r.id}" title="הפרטים נכונים">✔️</button>` : ''}
-          ${r.file_path ? `<button class="icon" data-file="${esc(r.file_path)}">📎</button>` : ''}
+          ${r.file_path ? `<button class="icon" data-file="${esc(r.file_path)}" title="${r.drive_file_id ? 'שמור גם בגוגל דרייב' : 'עוד לא גובה לדרייב'}">📎${r.drive_file_id ? '☁️' : ''}</button>` : ''}
           <button class="icon" data-edit="${r.id}">✏️</button>
           <button class="icon" data-del="${r.id}">🗑️</button>
         </div>
@@ -511,6 +515,33 @@ async function approveTx(id){
   const r = rows.find(x => x.id === id); if (r) r.needs_review = false;
   renderList(); toast('אושר ✓');
 }
+
+/* ---------- גיבוי לגוגל דרייב ---------- */
+// מחזיר true אם הקובץ נשמר בדרייב
+async function backupToDrive(id){
+  try {
+    const { data, error } = await sb.functions.invoke('backup-to-drive', { body: { id } });
+    if (error || !data || !data.ok) return false;
+    const r = rows.find(x => x.id === id); if (r) r.drive_file_id = data.id;
+    return true;
+  } catch { return false; }
+}
+
+$('#driveAllBtn').addEventListener('click', async () => {
+  const btn = $('#driveAllBtn'), msg = $('#driveAllMsg');
+  const { data, error } = await sb.from('transactions').select('id').not('file_path', 'is', null).is('drive_file_id', null);
+  if (error) return toast('שגיאה: ' + error.message, 4000);
+  if (!data.length) { msg.textContent = 'הכול כבר מגובה בדרייב ✓'; return; }
+  btn.disabled = true;
+  let ok = 0, bad = 0;
+  for (let i = 0; i < data.length; i++) {
+    msg.textContent = `מגבה ${i + 1} מתוך ${data.length}…`;
+    (await backupToDrive(data[i].id)) ? ok++ : bad++;
+  }
+  btn.disabled = false;
+  msg.textContent = `גובו ${ok} קבצים${bad ? `, ${bad} נכשלו (אפשר לנסות שוב)` : ''}`;
+  loadYear();
+});
 
 /* ---------- העלאה מרוכזת עם סריקה ---------- */
 let bulkKind = 'expense';
@@ -564,12 +595,15 @@ $('#bulkBtn').addEventListener('click', async () => {
         file_path: path,
         needs_review: true
       };
-      const ins = await sb.from('transactions').insert(rec);
+      const ins = await sb.from('transactions').insert(rec).select('id').single();
       if (ins.error) { await sb.storage.from('receipts').remove([path]); throw ins.error; }
       years.add(+rec.tx_date.slice(0,4));
+      el.innerHTML = `☁️ שומר בדרייב… ${name}`;
+      const drv = await backupToDrive(ins.data.id);
 
-      if (info && info.amount != null) { ok++; el.innerHTML = `✅ ${esc(rec.party || files[i].name)} · ${money(rec.amount)}${foreign ? ' ' + esc(info.currency) : ''}`; }
-      else { manual++; el.innerHTML = `⚠️ ${name} · נשמר, אבל צריך למלא את הפרטים ידנית`; }
+      const cloud = drv ? ' ☁️' : '';
+      if (info && info.amount != null) { ok++; el.innerHTML = `✅ ${esc(rec.party || files[i].name)} · ${money(rec.amount)}${foreign ? ' ' + esc(info.currency) : ''}${cloud}`; }
+      else { manual++; el.innerHTML = `⚠️ ${name} · נשמר, אבל צריך למלא את הפרטים ידנית${cloud}`; }
     } catch (err) {
       failed++; el.innerHTML = `❌ ${name} · ${esc(err.message || err)}`;
     }
