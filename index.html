@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
 <title>הקבלות שלי</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root{
@@ -69,6 +74,11 @@
   .warnbox{background:#fff7e6;border:1px solid #f5d08a;border-radius:10px;padding:12px;font-size:.9rem}
   h2{font-size:1.05rem;margin:0 0 8px}
   .filelink{font-size:.85rem}
+  .badge{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 7px;border-radius:99px;background:#fff1d6;color:#92400e;margin-inline-start:6px;vertical-align:middle}
+  .pg{font-size:.88rem;padding:6px 0;border-bottom:1px dashed var(--line)}
+  .pg:last-child{border-bottom:0}
+  .filebtn{display:block;text-align:center;border:2px dashed var(--brand);border-radius:12px;padding:18px;color:var(--brand);font-weight:600;cursor:pointer;margin-top:10px}
+  .filebtn input{display:none}
 </style>
 </head>
 <body>
@@ -111,8 +121,23 @@
 
     <!-- הוספה / עריכה -->
     <section id="tab-add">
+      <div class="card" id="bulkCard">
+        <h2>📸 העלאה מרוכזת עם סריקה</h2>
+        <p class="hint" style="margin-top:0">בוחרים כמה קבלות (תמונות או PDF). כל אחת נסרקת ונוספת לבד עם התאריך, הסכום והספק. אחר כך עוברים ברשימה ומאשרים.</p>
+        <div class="seg" id="bulkSeg">
+          <button type="button" data-kind="expense" class="on expense">הוצאות</button>
+          <button type="button" data-kind="income" class="income">הכנסות</button>
+        </div>
+        <label class="filebtn">
+          <span id="bulkLabel">בחירת קבלות…</span>
+          <input id="bulkFiles" type="file" accept="image/*,application/pdf" multiple>
+        </label>
+        <button class="btn full" style="margin-top:10px" id="bulkBtn" type="button" disabled>סריקה והוספה</button>
+        <div id="bulkProgress" style="margin-top:8px"></div>
+      </div>
+
       <form id="txForm" class="card">
-        <h2 id="formTitle">רישום חדש</h2>
+        <h2 id="formTitle">רישום ידני</h2>
         <input type="hidden" id="fId">
         <div class="seg" id="kindSeg">
           <button type="button" data-kind="expense" class="on expense">הוצאה</button>
@@ -150,7 +175,7 @@
       <div class="toolbar">
         <select class="yearSel"></select>
         <select id="monthSel"><option value="">כל החודשים</option></select>
-        <select id="kindSel"><option value="">הכול</option><option value="income">הכנסות</option><option value="expense">הוצאות</option></select>
+        <select id="kindSel"><option value="">הכול</option><option value="income">הכנסות</option><option value="expense">הוצאות</option><option value="review">🔍 לבדיקה</option></select>
         <input id="searchInp" placeholder="חיפוש…">
       </div>
       <div class="card">
@@ -319,13 +344,20 @@ function resetForm(){
   $('#txForm').reset();
   $('#fId').value = ''; editingFilePath = null;
   $('#fDate').value = today();
-  $('#formTitle').textContent = 'רישום חדש';
+  $('#formTitle').textContent = 'רישום ידני';
   $('#saveBtn').textContent = 'שמירה';
   $('#cancelEdit').classList.add('hidden');
   $('#currentFile').classList.add('hidden');
   setKind(kind);
 }
 $('#cancelEdit').addEventListener('click', resetForm);
+
+function extOf(file){
+  if (file.type === 'application/pdf') return 'pdf';
+  const map = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/gif':'gif', 'image/heic':'heic' };
+  if (map[file.type]) return map[file.type];
+  return (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+}
 
 // הקטנת תמונות מהטלפון (חוסך מקום ומאיץ העלאה)
 async function shrinkImage(file){
@@ -351,7 +383,7 @@ $('#txForm').addEventListener('submit', async e => {
     const picked = $('#fFile').files[0];
     if (picked) {
       const file = await shrinkImage(picked);
-      const ext = (file.type === 'application/pdf') ? 'pdf' : (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      const ext = extOf(file);
       const path = `${date.slice(0,4)}/${date.slice(5,7)}/${crypto.randomUUID()}.${ext}`;
       const up = await sb.storage.from('receipts').upload(path, file, { contentType: file.type || undefined });
       if (up.error) throw up.error;
@@ -365,7 +397,8 @@ $('#txForm').addEventListener('submit', async e => {
       payment_method: $('#fPay').value || null,
       doc_number: $('#fDoc').value.trim() || null,
       description: $('#fDesc').value.trim() || null,
-      file_path
+      file_path,
+      needs_review: false   // שמירה מהטופס = הפרטים נבדקו
     };
     const res = id ? await sb.from('transactions').update(rec).eq('id', id)
                    : await sb.from('transactions').insert(rec);
@@ -427,7 +460,7 @@ function filtered(){
   const m = $('#monthSel').value, k = $('#kindSel').value, q = $('#searchInp').value.trim().toLowerCase();
   return rows.filter(r =>
     (!m || r.tx_date.slice(5,7) === m) &&
-    (!k || r.kind === k) &&
+    (!k || (k === 'review' ? r.needs_review : r.kind === k)) &&
     (!q || [r.party, r.category, r.description, r.doc_number, String(r.amount)].join(' ').toLowerCase().includes(q))
   );
 }
@@ -441,13 +474,14 @@ function renderList(){
   $('#list').innerHTML = list.map(r => `
     <div class="item">
       <div class="main">
-        <div class="title">${esc(r.party || r.description || (r.kind === 'income' ? 'הכנסה' : 'הוצאה'))}</div>
+        <div class="title">${esc(r.party || r.description || (r.kind === 'income' ? 'הכנסה' : 'הוצאה'))}${r.needs_review ? '<span class="badge">לבדיקה</span>' : ''}</div>
         <div class="meta">${r.tx_date.split('-').reverse().join('/')}${r.category ? ' · ' + esc(r.category) : ''}${r.doc_number ? ' · מס׳ ' + esc(r.doc_number) : ''}</div>
         ${r.description && r.party ? `<div class="meta">${esc(r.description)}</div>` : ''}
       </div>
       <div class="side">
         <div class="amt ${r.kind}">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</div>
         <div class="actions">
+          ${r.needs_review ? `<button class="icon" data-ok="${r.id}" title="הפרטים נכונים">✔️</button>` : ''}
           ${r.file_path ? `<button class="icon" data-file="${esc(r.file_path)}">📎</button>` : ''}
           <button class="icon" data-edit="${r.id}">✏️</button>
           <button class="icon" data-del="${r.id}">🗑️</button>
@@ -461,6 +495,85 @@ $('#list').addEventListener('click', e => {
   if (b.dataset.file) openFile(b.dataset.file);
   if (b.dataset.edit) startEdit(b.dataset.edit);
   if (b.dataset.del) removeTx(b.dataset.del);
+  if (b.dataset.ok) approveTx(b.dataset.ok);
+});
+
+async function approveTx(id){
+  const { error } = await sb.from('transactions').update({ needs_review: false }).eq('id', id);
+  if (error) return toast('שגיאה: ' + error.message, 4000);
+  const r = rows.find(x => x.id === id); if (r) r.needs_review = false;
+  renderList(); toast('אושר ✓');
+}
+
+/* ---------- העלאה מרוכזת עם סריקה ---------- */
+let bulkKind = 'expense';
+$$('#bulkSeg button').forEach(b => b.addEventListener('click', () => {
+  bulkKind = b.dataset.kind;
+  $$('#bulkSeg button').forEach(x => x.classList.toggle('on', x === b));
+}));
+$('#bulkFiles').addEventListener('change', e => {
+  const n = e.target.files.length;
+  $('#bulkLabel').textContent = n ? `נבחרו ${n} קבצים` : 'בחירת קבלות…';
+  $('#bulkBtn').disabled = !n;
+});
+
+$('#bulkBtn').addEventListener('click', async () => {
+  const files = [...$('#bulkFiles').files];
+  if (!files.length) return;
+  if (files.length > 30) return toast('עד 30 קבצים בכל פעם');
+  const btn = $('#bulkBtn'); btn.disabled = true; btn.textContent = 'עובד… לא לסגור את הדף';
+  const box = $('#bulkProgress');
+  box.innerHTML = files.map((f, i) => `<div class="pg" id="pg${i}">⏳ ${esc(f.name)}</div>`).join('');
+  let ok = 0, manual = 0, failed = 0;
+  const years = new Set();
+
+  for (let i = 0; i < files.length; i++) {
+    const el = $('#pg' + i), name = esc(files[i].name);
+    try {
+      el.innerHTML = `⬆️ מעלה… ${name}`;
+      const file = await shrinkImage(files[i]);
+      const d = today();
+      const path = `${d.slice(0,4)}/${d.slice(5,7)}/${crypto.randomUUID()}.${extOf(file)}`;
+      const up = await sb.storage.from('receipts').upload(path, file, { contentType: file.type || undefined });
+      if (up.error) throw up.error;
+
+      el.innerHTML = `🔍 סורק… ${name}`;
+      let info = null;
+      try {
+        const { data, error } = await sb.functions.invoke('scan-receipt', { body: { path, kind: bulkKind } });
+        if (!error && data && !data.error) info = data;
+      } catch {}
+
+      const foreign = info && info.currency && info.currency !== 'ILS';
+      const rec = {
+        kind: bulkKind,
+        tx_date: info?.date || d,
+        amount: info?.amount ?? 0,
+        party: info?.party || null,
+        category: info?.category || null,
+        doc_number: info?.doc_number || null,
+        payment_method: info?.payment_method || null,
+        description: [info?.description, foreign ? `(סכום ב-${info.currency}, להמיר לשקלים)` : null, info ? null : 'לא נסרק — למלא ידנית'].filter(Boolean).join(' ') || null,
+        file_path: path,
+        needs_review: true
+      };
+      const ins = await sb.from('transactions').insert(rec);
+      if (ins.error) { await sb.storage.from('receipts').remove([path]); throw ins.error; }
+      years.add(+rec.tx_date.slice(0,4));
+
+      if (info && info.amount != null) { ok++; el.innerHTML = `✅ ${esc(rec.party || files[i].name)} · ${money(rec.amount)}${foreign ? ' ' + esc(info.currency) : ''}`; }
+      else { manual++; el.innerHTML = `⚠️ ${name} · נשמר, אבל צריך למלא את הפרטים ידנית`; }
+    } catch (err) {
+      failed++; el.innerHTML = `❌ ${name} · ${esc(err.message || err)}`;
+    }
+  }
+
+  btn.textContent = 'סריקה והוספה';
+  $('#bulkFiles').value = ''; $('#bulkLabel').textContent = 'בחירת קבלות…';
+  toast(`נוספו ${ok + manual} קבלות${manual ? `, ${manual} צריכות מילוי ידני` : ''}${failed ? `, ${failed} נכשלו` : ''}`, 5000);
+  if (years.size && !years.has(year)) { year = Math.max(...years); fillYearSelects(); }
+  await loadYear();
+  $('#kindSel').value = 'review'; renderList();
 });
 
 /* ---------- סיכום ---------- */
