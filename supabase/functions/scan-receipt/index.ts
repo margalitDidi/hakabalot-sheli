@@ -1,10 +1,10 @@
 // סריקת קבלה עם AI: מקבלת נתיב של קובץ שכבר הועלה ל-Storage,
-// שולחת אותו ל-Claude ומחזירה את הפרטים כ-JSON.
+// שולחת אותו ל-Gemini ומחזירה את הפרטים כ-JSON.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
-const MODEL = "claude-sonnet-5-5";
+const MODELS = [Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash", "gemini-flash-latest"];
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -17,13 +17,13 @@ const CATEGORIES = {
   expense: ["ציוד ומחשבים", "תוכנות ומנויים", "אחסון ודומיין", "פרסום ושיווק", "הכשרות ולימודים", "טלפון ואינטרנט", "נסיעות", "ציוד משרדי", "שירותים מקצועיים", "עמלות בנק וסליקה", "אחר"],
   income: ["מכירת קורס", "שירות / ייעוץ", "אחר"],
 };
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-    if (!apiKey) return json({ error: "ANTHROPIC_API_KEY is not set" }, 500);
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!apiKey) return json({ error: "GEMINI_API_KEY is not set" }, 500);
 
     // לקוח שפועל בשם המשתמש המחובר, כך שחוקי האבטחה חלים גם כאן
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -42,10 +42,7 @@ Deno.serve(async (req) => {
 
     const type = file.type || (path.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
     const data = encodeBase64(new Uint8Array(await file.arrayBuffer()));
-    let block;
-    if (type === "application/pdf") block = { type: "document", source: { type: "base64", media_type: "application/pdf", data } };
-    else if (IMAGE_TYPES.includes(type)) block = { type: "image", source: { type: "base64", media_type: type, data } };
-    else return json({ error: "unsupported file type: " + type }, 415);
+    if (!TYPES.includes(type)) return json({ error: "unsupported file type: " + type }, 415);
 
     const prompt = `This is a ${k === "expense" ? "receipt/invoice for a business EXPENSE (a supplier billed the business)" : "receipt the business ISSUED to a customer (INCOME)"}. It is usually in Hebrew, from Israel.
 Extract the details and answer with ONLY a JSON object, no other text:
@@ -61,18 +58,21 @@ Extract the details and answer with ONLY a JSON object, no other text:
 }
 Use null for anything you cannot read. Do not guess numbers.`;
 
-    const r = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 800,
-        messages: [{ role: "user", content: [block, { type: "text", text: prompt }] }],
-      }),
-    });
-    if (!r.ok) return json({ error: "AI error " + r.status, detail: (await r.text()).slice(0, 300) }, 502);
+    let r: Response | null = null;
+    for (const model of MODELS) {
+      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": apiKey, "content-type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ inline_data: { mime_type: type, data } }, { text: prompt }] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" },
+        }),
+      });
+      if (r.status !== 404) break; // דגם לא קיים? מנסים את הבא
+    }
+    if (!r || !r.ok) return json({ error: "AI error " + r?.status, detail: (await r?.text())?.slice(0, 300) }, 502);
     const out = await r.json();
-    const text: string = (out.content ?? []).filter((c: { type: string }) => c.type === "text").map((c: { text: string }) => c.text).join("");
+    const text: string = (out.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
     const m = text.match(/\{[\s\S]*\}/);
     if (!m) return json({ error: "could not parse AI answer" }, 502);
     const p = JSON.parse(m[0]);
