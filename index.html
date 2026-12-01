@@ -352,6 +352,13 @@ function resetForm(){
 }
 $('#cancelEdit').addEventListener('click', resetForm);
 
+// מזהה ייחודי לשם הקובץ (עובד גם בלי HTTPS)
+function uid(){
+  if (window.crypto && crypto.randomUUID && window.isSecureContext) return crypto.randomUUID();
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  return [...a].map(b => b.toString(16).padStart(2,'0')).join('');
+}
+
 function extOf(file){
   if (file.type === 'application/pdf') return 'pdf';
   const map = { 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp', 'image/gif':'gif', 'image/heic':'heic' };
@@ -384,7 +391,7 @@ $('#txForm').addEventListener('submit', async e => {
     if (picked) {
       const file = await shrinkImage(picked);
       const ext = extOf(file);
-      const path = `${date.slice(0,4)}/${date.slice(5,7)}/${crypto.randomUUID()}.${ext}`;
+      const path = `${date.slice(0,4)}/${date.slice(5,7)}/${uid()}.${ext}`;
       const up = await sb.storage.from('receipts').upload(path, file, { contentType: file.type || undefined });
       if (up.error) throw up.error;
       if (editingFilePath) await sb.storage.from('receipts').remove([editingFilePath]);
@@ -533,7 +540,7 @@ $('#bulkBtn').addEventListener('click', async () => {
       el.innerHTML = `⬆️ מעלה… ${name}`;
       const file = await shrinkImage(files[i]);
       const d = today();
-      const path = `${d.slice(0,4)}/${d.slice(5,7)}/${crypto.randomUUID()}.${extOf(file)}`;
+      const path = `${d.slice(0,4)}/${d.slice(5,7)}/${uid()}.${extOf(file)}`;
       const up = await sb.storage.from('receipts').upload(path, file, { contentType: file.type || undefined });
       if (up.error) throw up.error;
 
