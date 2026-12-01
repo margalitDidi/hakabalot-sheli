@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>הקבלות שלי</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#f5f7f6; --card:#fff; --ink:#1f2a28; --muted:#6b7a77; --line:#e3e8e6;
+    --brand:#0f766e; --brand-soft:#e0f2ef; --inc:#15803d; --exp:#b91c1c; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
+  .hidden{display:none!important}
+  button,input,select,textarea{font:inherit}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 14px 90px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+  header h1{font-size:1.3rem;margin:0}
+  .who{font-size:.8rem;color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+  label{display:block;font-size:.85rem;color:var(--muted);margin:10px 0 4px}
+  input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--brand-soft);border-color:var(--brand)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{border:0;border-radius:10px;padding:11px 16px;background:var(--brand);color:#fff;cursor:pointer;font-weight:600}
+  .btn.ghost{background:transparent;color:var(--brand);border:1px solid var(--brand)}
+  .btn.small{padding:6px 10px;font-size:.85rem}
+  .btn.danger{background:var(--exp)}
+  .btn:disabled{opacity:.5}
+  .full{width:100%}
+  .seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;padding:11px;background:#fff;cursor:pointer;font-weight:600;color:var(--muted)}
+  .seg button.on.expense{background:#fdecec;color:var(--exp)}
+  .seg button.on.income{background:#e6f6ea;color:var(--inc)}
+  nav.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:5}
+  nav.tabs button{border:0;background:none;padding:6px 14px;color:var(--muted);font-size:.8rem;cursor:pointer}
+  nav.tabs button span{display:block;font-size:1.3rem}
+  nav.tabs button.on{color:var(--brand);font-weight:700}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .toolbar select,.toolbar input{width:auto;flex:1;min-width:110px}
+  .item{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .item:last-child{border-bottom:0}
+  .item .main{min-width:0}
+  .item .title{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .meta{font-size:.8rem;color:var(--muted)}
+  .item .side{text-align:left;white-space:nowrap}
+  .amt.income{color:var(--inc)} .amt.expense{color:var(--exp)}
+  .amt{font-weight:700}
+  .actions{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+  .icon{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 8px;cursor:pointer;font-size:.85rem}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px;text-align:center}
+  .kpi .l{font-size:.8rem;color:var(--muted)} .kpi .v{font-size:1.15rem;font-weight:700;margin-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:.9rem}
+  th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+  th{color:var(--muted);font-weight:600;font-size:.8rem}
+  td.n{font-variant-numeric:tabular-nums}
+  tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+  .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar i{display:block;height:100%;background:var(--brand)}
+  .bar i.warn{background:#d97706} .bar i.over{background:var(--exp)}
+  .empty{color:var(--muted);text-align:center;padding:24px 0}
+  .hint{font-size:.8rem;color:var(--muted);margin-top:6px}
+  #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:.9rem;z-index:20;max-width:90%}
+  .login{max-width:380px;margin:10vh auto}
+  .login h1{text-align:center}
+  .warnbox{background:#fff7e6;border:1px solid #f5d08a;border-radius:10px;padding:12px;font-size:.9rem}
+  h2{font-size:1.05rem;margin:0 0 8px}
+  .filelink{font-size:.85rem}
+</style>
+</head>
+<body>
+
+<!-- מסך כניסה -->
+<div id="loginScreen" class="wrap login hidden">
+  <h1>🧾 הקבלות שלי</h1>
+  <div class="card">
+    <div id="configWarn" class="warnbox hidden">
+      צריך להדביק את כתובת הפרויקט והמפתח של Supabase בראש הקוד של הקובץ (SUPABASE_URL ו-SUPABASE_KEY).
+    </div>
+    <form id="loginForm">
+      <label>אימייל</label>
+      <input id="lEmail" type="email" autocomplete="email" required>
+      <label>סיסמה</label>
+      <input id="lPass" type="password" autocomplete="current-password" minlength="6" required>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn" style="flex:1" type="submit">כניסה</button>
+        <button class="btn ghost" style="flex:1" type="button" id="signupBtn">הרשמה</button>
+      </div>
+      <p class="hint" style="text-align:center"><a href="#" id="forgotLink">שכחתי סיסמה</a></p>
+    </form>
+  </div>
+</div>
+
+<!-- האפליקציה -->
+<div id="appScreen" class="hidden">
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>🧾 הקבלות שלי</h1>
+        <div class="who" id="whoami"></div>
+      </div>
+      <button class="btn ghost small" id="logoutBtn">יציאה</button>
+    </header>
+
+    <div id="notMember" class="card warnbox hidden">
+      המשתמש מחובר אבל לא נמצא ברשימת המורשים. צריך להוסיף את המייל שלו לטבלה <b>team_members</b> ב-Supabase.
+    </div>
+
+    <!-- הוספה / עריכה -->
+    <section id="tab-add">
+      <form id="txForm" class="card">
+        <h2 id="formTitle">רישום חדש</h2>
+        <input type="hidden" id="fId">
+        <div class="seg" id="kindSeg">
+          <button type="button" data-kind="expense" class="on expense">הוצאה</button>
+          <button type="button" data-kind="income" class="income">הכנסה</button>
+        </div>
+        <div class="row">
+          <div><label>תאריך</label><input id="fDate" type="date" required></div>
+          <div><label>סכום (₪)</label><input id="fAmount" type="number" inputmode="decimal" step="0.01" min="0" required></div>
+        </div>
+        <label id="partyLabel">ספק</label>
+        <input id="fParty" list="partyList" autocomplete="off">
+        <datalist id="partyList"></datalist>
+        <div class="row">
+          <div><label>קטגוריה</label><input id="fCategory" list="catList" autocomplete="off"><datalist id="catList"></datalist></div>
+          <div><label>אמצעי תשלום</label>
+            <select id="fPay"><option value="">—</option><option>אשראי</option><option>העברה בנקאית</option><option>ביט / פייבוקס</option><option>מזומן</option><option>צ׳ק</option><option>הוראת קבע</option><option>אחר</option></select>
+          </div>
+        </div>
+        <div class="row">
+          <div><label>מס׳ קבלה / חשבונית</label><input id="fDoc"></div>
+          <div><label>קובץ (תמונה / PDF)</label><input id="fFile" type="file" accept="image/*,application/pdf"></div>
+        </div>
+        <div id="currentFile" class="hint hidden"></div>
+        <label>תיאור</label>
+        <textarea id="fDesc" rows="2"></textarea>
+        <div style="display:flex;gap:8px;margin-top:14px">
+          <button class="btn" style="flex:2" type="submit" id="saveBtn">שמירה</button>
+          <button class="btn ghost hidden" style="flex:1" type="button" id="cancelEdit">ביטול</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- רשימה -->
+    <section id="tab-list" class="hidden">
+      <div class="toolbar">
+        <select class="yearSel"></select>
+        <select id="monthSel"><option value="">כל החודשים</option></select>
+        <select id="kindSel"><option value="">הכול</option><option value="income">הכנסות</option><option value="expense">הוצאות</option></select>
+        <input id="searchInp" placeholder="חיפוש…">
+      </div>
+      <div class="card">
+        <div id="listTotals" class="hint" style="margin-bottom:6px"></div>
+        <div id="list"></div>
+      </div>
+      <button class="btn ghost full" id="csvBtn">⬇️ ייצוא לאקסל (CSV) של מה שמוצג</button>
+    </section>
+
+    <!-- סיכום -->
+    <section id="tab-sum" class="hidden">
+      <div class="toolbar"><select class="yearSel"></select></div>
+      <div class="kpis" style="margin-bottom:14px">
+        <div class="kpi"><div class="l">הכנסות</div><div class="v amt income" id="kInc"></div></div>
+        <div class="kpi"><div class="l">הוצאות</div><div class="v amt expense" id="kExp"></div></div>
+        <div class="kpi"><div class="l">רווח</div><div class="v" id="kNet"></div></div>
+      </div>
+      <div class="card">
+        <h2>מחזור מול תקרת עוסק פטור</h2>
+        <div class="row" style="align-items:end">
+          <div><label>תקרה שנתית (₪)</label><input id="ceilingInp" type="number" inputmode="numeric" placeholder="להזין את התקרה העדכנית"></div>
+          <div id="ceilingTxt" class="hint"></div>
+        </div>
+        <div class="bar"><i id="ceilingBar" style="width:0"></i></div>
+      </div>
+      <div class="card">
+        <h2>לפי חודשים</h2>
+        <table>
+          <thead><tr><th>חודש</th><th>הכנסות</th><th>הוצאות</th><th>רווח</th></tr></thead>
+          <tbody id="monthBody"></tbody>
+          <tfoot id="monthFoot"></tfoot>
+        </table>
+      </div>
+      <div class="card">
+        <h2>הוצאות לפי קטגוריה</h2>
+        <table><tbody id="catBody"></tbody></table>
+      </div>
+      <button class="btn ghost full" id="csvYearBtn">⬇️ ייצוא כל השנה לאקסל (CSV)</button>
+    </section>
+  </div>
+
+  <nav class="tabs">
+    <button data-tab="add" class="on"><span>➕</span>הוספה</button>
+    <button data-tab="list"><span>📋</span>רשימה</button>
+    <button data-tab="sum"><span>📊</span>סיכום</button>
+  </nav>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+/* ============ הגדרות — להדביק כאן מ-Supabase ============ */
+const SUPABASE_URL = 'https://ziloikoengdbgtweqlsb.supabase.co';   // Project Settings → API → Project URL
+const SUPABASE_KEY = 'sb_publishable_nKIsu6ApvFPZpogEI-_H9A_tDM6CMRS'; // anon / publishable key (לא service_role!)
+/* ========================================================== */
+
+const MONTHS = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+const CATS = {
+  expense: ['ציוד ומחשבים','תוכנות ומנויים','אחסון ודומיין','פרסום ושיווק','הכשרות ולימודים','טלפון ואינטרנט','נסיעות','ציוד משרדי','שירותים מקצועיים','עמלות בנק וסליקה','אחר'],
+  income:  ['מכירת קורס','שירות / ייעוץ','אחר']
+};
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => '₪' + Number(n || 0).toLocaleString('he-IL', {minimumFractionDigits:2, maximumFractionDigits:2});
+const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD בשעון מקומי
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+function toast(msg, ms = 2600){
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), ms);
+}
+
+const configured = !SUPABASE_URL.startsWith('PASTE') && !SUPABASE_KEY.startsWith('PASTE');
+const sb = configured ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+let rows = [];            // התנועות של השנה הנבחרת
+let year = new Date().getFullYear();
+let kind = 'expense';
+let editingFilePath = null;
+let entered = false;
+
+/* ---------- כניסה ---------- */
+function showLogin(){
+  entered = false;
+  $('#appScreen').classList.add('hidden');
+  $('#loginScreen').classList.remove('hidden');
+}
+
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!sb) return toast('קודם להגדיר את Supabase בקוד');
+  const { error } = await sb.auth.signInWithPassword({ email: $('#lEmail').value.trim(), password: $('#lPass').value });
+  if (error) toast('הכניסה נכשלה: ' + error.message, 4000);
+});
+
+$('#signupBtn').addEventListener('click', async () => {
+  if (!sb) return toast('קודם להגדיר את Supabase בקוד');
+  const email = $('#lEmail').value.trim(), password = $('#lPass').value;
+  if (!email || password.length < 6) return toast('צריך אימייל וסיסמה של 6 תווים לפחות');
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.href.split('#')[0] } });
+  if (error) return toast('ההרשמה נכשלה: ' + error.message, 4000);
+  if (!data.session) toast('נשלח מייל אישור — ללחוץ על הקישור ואז להיכנס', 5000);
+});
+
+$('#forgotLink').addEventListener('click', async e => {
+  e.preventDefault();
+  if (!sb) return;
+  const email = $('#lEmail').value.trim();
+  if (!email) return toast('קודם לכתוב את האימייל בשדה');
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] });
+  toast(error ? error.message : 'נשלח מייל לאיפוס סיסמה', 4000);
+});
+
+$('#logoutBtn').addEventListener('click', () => sb.auth.signOut());
+
+async function enterApp(session){
+  if (entered) return; entered = true;
+  $('#loginScreen').classList.add('hidden');
+  $('#appScreen').classList.remove('hidden');
+  $('#whoami').textContent = session.user.email;
+  // בדיקת הרשאה: לא-מורשים לא רואים אף שורה ב-team_members
+  const { data } = await sb.from('team_members').select('email').limit(1);
+  $('#notMember').classList.toggle('hidden', !!(data && data.length));
+  await loadYear();
+}
+
+/* ---------- טעינת נתונים ---------- */
+function fillYearSelects(){
+  const now = new Date().getFullYear();
+  const opts = [];
+  for (let y = now + 1; y >= now - 6; y--) opts.push(`<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`);
+  $$('.yearSel').forEach(s => s.innerHTML = opts.join(''));
+}
+$$('.yearSel').forEach(s => s.addEventListener('change', e => { year = +e.target.value; fillYearSelects(); loadYear(); }));
+
+async function loadYear(){
+  const { data, error } = await sb.from('transactions').select('*')
+    .gte('tx_date', `${year}-01-01`).lte('tx_date', `${year}-12-31`)
+    .order('tx_date', { ascending: false }).order('created_at', { ascending: false });
+  if (error) { toast('שגיאה בטעינה: ' + error.message, 4000); return; }
+  rows = data || [];
+  renderList(); renderSummary(); refreshSuggestions();
+}
+
+/* ---------- טופס ---------- */
+function setKind(k){
+  kind = k;
+  $$('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
+  $('#partyLabel').textContent = k === 'expense' ? 'ספק' : 'לקוח';
+  refreshSuggestions();
+}
+$$('#kindSeg button').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
+
+function refreshSuggestions(){
+  const used = new Set(rows.filter(r => r.kind === kind).map(r => r.category).filter(Boolean));
+  const cats = [...new Set([...CATS[kind], ...used])];
+  $('#catList').innerHTML = cats.map(c => `<option value="${esc(c)}">`).join('');
+  const parties = [...new Set(rows.filter(r => r.kind === kind).map(r => r.party).filter(Boolean))];
+  $('#partyList').innerHTML = parties.map(p => `<option value="${esc(p)}">`).join('');
+}
+
+function resetForm(){
+  $('#txForm').reset();
+  $('#fId').value = ''; editingFilePath = null;
+  $('#fDate').value = today();
+  $('#formTitle').textContent = 'רישום חדש';
+  $('#saveBtn').textContent = 'שמירה';
+  $('#cancelEdit').classList.add('hidden');
+  $('#currentFile').classList.add('hidden');
+  setKind(kind);
+}
+$('#cancelEdit').addEventListener('click', resetForm);
+
+// הקטנת תמונות מהטלפון (חוסך מקום ומאיץ העלאה)
+async function shrinkImage(file){
+  if (!file.type.startsWith('image/') || file.size < 1.2e6) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob && blob.size < file.size ? new File([blob], 'receipt.jpg', { type: 'image/jpeg' }) : file;
+  } catch { return file; }
+}
+
+$('#txForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('#saveBtn'); btn.disabled = true; btn.textContent = 'שומר…';
+  try {
+    const id = $('#fId').value;
+    const date = $('#fDate').value;
+    let file_path = editingFilePath;
+    const picked = $('#fFile').files[0];
+    if (picked) {
+      const file = await shrinkImage(picked);
+      const ext = (file.type === 'application/pdf') ? 'pdf' : (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+      const path = `${date.slice(0,4)}/${date.slice(5,7)}/${crypto.randomUUID()}.${ext}`;
+      const up = await sb.storage.from('receipts').upload(path, file, { contentType: file.type || undefined });
+      if (up.error) throw up.error;
+      if (editingFilePath) await sb.storage.from('receipts').remove([editingFilePath]);
+      file_path = path;
+    }
+    const rec = {
+      kind, tx_date: date, amount: Number($('#fAmount').value),
+      party: $('#fParty').value.trim() || null,
+      category: $('#fCategory').value.trim() || null,
+      payment_method: $('#fPay').value || null,
+      doc_number: $('#fDoc').value.trim() || null,
+      description: $('#fDesc').value.trim() || null,
+      file_path
+    };
+    const res = id ? await sb.from('transactions').update(rec).eq('id', id)
+                   : await sb.from('transactions').insert(rec);
+    if (res.error) throw res.error;
+    toast(id ? 'עודכן ✓' : 'נשמר ✓');
+    const keepKind = kind; resetForm(); setKind(keepKind);
+    if (+date.slice(0,4) !== year) { year = +date.slice(0,4); fillYearSelects(); }
+    await loadYear();
+  } catch (err) {
+    toast('שגיאה בשמירה: ' + (err.message || err), 5000);
+  } finally {
+    btn.disabled = false; if (btn.textContent === 'שומר…') btn.textContent = $('#fId').value ? 'שמירת שינויים' : 'שמירה';
+  }
+});
+
+function startEdit(id){
+  const r = rows.find(x => x.id === id); if (!r) return;
+  setKind(r.kind);
+  $('#fId').value = r.id;
+  $('#fDate').value = r.tx_date;
+  $('#fAmount').value = r.amount;
+  $('#fParty').value = r.party || '';
+  $('#fCategory').value = r.category || '';
+  $('#fPay').value = r.payment_method || '';
+  $('#fDoc').value = r.doc_number || '';
+  $('#fDesc').value = r.description || '';
+  $('#fFile').value = '';
+  editingFilePath = r.file_path;
+  $('#currentFile').classList.toggle('hidden', !r.file_path);
+  $('#currentFile').textContent = r.file_path ? '📎 יש קובץ מצורף. בחירת קובץ חדש תחליף אותו.' : '';
+  $('#formTitle').textContent = 'עריכת רישום';
+  $('#saveBtn').textContent = 'שמירת שינויים';
+  $('#cancelEdit').classList.remove('hidden');
+  showTab('add'); window.scrollTo(0, 0);
+}
+
+async function removeTx(id){
+  const r = rows.find(x => x.id === id); if (!r) return;
+  if (!confirm(`למחוק את ${r.kind === 'income' ? 'ההכנסה' : 'ההוצאה'} של ${money(r.amount)}? אי אפשר לשחזר.`)) return;
+  const { error } = await sb.from('transactions').delete().eq('id', id);
+  if (error) return toast('שגיאה במחיקה: ' + error.message, 4000);
+  if (r.file_path) await sb.storage.from('receipts').remove([r.file_path]);
+  toast('נמחק'); loadYear();
+}
+
+async function openFile(path){
+  const w = window.open('', '_blank'); // נפתח מיד כדי שהדפדפן לא יחסום
+  const { data, error } = await sb.storage.from('receipts').createSignedUrl(path, 300);
+  if (error) { if (w) w.close(); return toast('לא הצלחתי לפתוח את הקובץ', 3000); }
+  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+
+/* ---------- רשימה ---------- */
+$('#monthSel').innerHTML += MONTHS.map((m, i) => `<option value="${String(i+1).padStart(2,'0')}">${m}</option>`).join('');
+['#monthSel','#kindSel'].forEach(s => $(s).addEventListener('change', renderList));
+$('#searchInp').addEventListener('input', renderList);
+
+function filtered(){
+  const m = $('#monthSel').value, k = $('#kindSel').value, q = $('#searchInp').value.trim().toLowerCase();
+  return rows.filter(r =>
+    (!m || r.tx_date.slice(5,7) === m) &&
+    (!k || r.kind === k) &&
+    (!q || [r.party, r.category, r.description, r.doc_number, String(r.amount)].join(' ').toLowerCase().includes(q))
+  );
+}
+
+function renderList(){
+  const list = filtered();
+  const inc = list.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
+  const exp = list.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+  $('#listTotals').textContent = `${list.length} רישומים · הכנסות ${money(inc)} · הוצאות ${money(exp)}`;
+  if (!list.length) { $('#list').innerHTML = '<div class="empty">אין רישומים להצגה</div>'; return; }
+  $('#list').innerHTML = list.map(r => `
+    <div class="item">
+      <div class="main">
+        <div class="title">${esc(r.party || r.description || (r.kind === 'income' ? 'הכנסה' : 'הוצאה'))}</div>
+        <div class="meta">${r.tx_date.split('-').reverse().join('/')}${r.category ? ' · ' + esc(r.category) : ''}${r.doc_number ? ' · מס׳ ' + esc(r.doc_number) : ''}</div>
+        ${r.description && r.party ? `<div class="meta">${esc(r.description)}</div>` : ''}
+      </div>
+      <div class="side">
+        <div class="amt ${r.kind}">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</div>
+        <div class="actions">
+          ${r.file_path ? `<button class="icon" data-file="${esc(r.file_path)}">📎</button>` : ''}
+          <button class="icon" data-edit="${r.id}">✏️</button>
+          <button class="icon" data-del="${r.id}">🗑️</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.file) openFile(b.dataset.file);
+  if (b.dataset.edit) startEdit(b.dataset.edit);
+  if (b.dataset.del) removeTx(b.dataset.del);
+});
+
+/* ---------- סיכום ---------- */
+function renderSummary(){
+  const inc = rows.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
+  const exp = rows.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+  $('#kInc').textContent = money(inc);
+  $('#kExp').textContent = money(exp);
+  $('#kNet').textContent = money(inc - exp);
+  $('#kNet').className = 'v amt ' + (inc - exp >= 0 ? 'income' : 'expense');
+
+  let body = '';
+  MONTHS.forEach((m, i) => {
+    const mm = String(i + 1).padStart(2, '0');
+    const mr = rows.filter(r => r.tx_date.slice(5,7) === mm);
+    const a = mr.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
+    const b = mr.filter(r => r.kind === 'expense').reduce((s, r) => s + +r.amount, 0);
+    body += `<tr><td>${m}</td><td class="n">${a ? money(a) : '—'}</td><td class="n">${b ? money(b) : '—'}</td><td class="n amt ${a - b >= 0 ? 'income' : 'expense'}">${a || b ? money(a - b) : '—'}</td></tr>`;
+  });
+  $('#monthBody').innerHTML = body;
+  $('#monthFoot').innerHTML = `<tr><td>סה״כ ${year}</td><td class="n">${money(inc)}</td><td class="n">${money(exp)}</td><td class="n">${money(inc - exp)}</td></tr>`;
+
+  const byCat = {};
+  rows.filter(r => r.kind === 'expense').forEach(r => { const c = r.category || 'ללא קטגוריה'; byCat[c] = (byCat[c] || 0) + +r.amount; });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  $('#catBody').innerHTML = cats.length
+    ? cats.map(([c, v]) => `<tr><td>${esc(c)}</td><td class="n">${money(v)}</td><td class="n" style="color:var(--muted)">${exp ? Math.round(v / exp * 100) : 0}%</td></tr>`).join('')
+    : '<tr><td class="empty">אין הוצאות בשנה הזו</td></tr>';
+
+  renderCeiling(inc);
+}
+
+function renderCeiling(inc){
+  if (inc === undefined) inc = rows.filter(r => r.kind === 'income').reduce((s, r) => s + +r.amount, 0);
+  const ceil = Number($('#ceilingInp').value) || 0;
+  const bar = $('#ceilingBar');
+  if (!ceil) { bar.style.width = '0'; $('#ceilingTxt').textContent = 'להזין תקרה כדי לראות כמה נוצל'; return; }
+  const pct = inc / ceil * 100;
+  bar.style.width = Math.min(100, pct) + '%';
+  bar.className = pct >= 100 ? 'over' : pct >= 80 ? 'warn' : '';
+  $('#ceilingTxt').textContent = `${pct.toFixed(0)}% נוצל · נשאר ${money(Math.max(0, ceil - inc))}`;
+}
+$('#ceilingInp').value = lsGet('ceiling') || '';
+$('#ceilingInp').addEventListener('input', e => { lsSet('ceiling', e.target.value); renderCeiling(); });
+
+/* ---------- ייצוא CSV ---------- */
+function exportCsv(list, name){
+  const head = ['תאריך','סוג','סכום','ספק/לקוח','קטגוריה','תיאור','מס׳ מסמך','אמצעי תשלום','קובץ מצורף','נרשם ע״י'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [head.map(q).join(',')].concat([...list].reverse().map(r => [
+    r.tx_date.split('-').reverse().join('/'), r.kind === 'income' ? 'הכנסה' : 'הוצאה', r.amount,
+    r.party, r.category, r.description, r.doc_number, r.payment_method, r.file_path ? 'כן' : 'לא', r.created_by_email
+  ].map(q).join(',')));
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }); // BOM כדי שאקסל יציג עברית
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('#csvBtn').addEventListener('click', () => exportCsv(filtered(), `receipts-${year}${$('#monthSel').value ? '-' + $('#monthSel').value : ''}.csv`));
+$('#csvYearBtn').addEventListener('click', () => exportCsv(rows, `receipts-${year}.csv`));
+
+/* ---------- טאבים ---------- */
+function showTab(t){
+  ['add','list','sum'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
+  $$('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+}
+$$('nav.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+/* ---------- הפעלה ---------- */
+fillYearSelects();
+resetForm();
+if (!sb) {
+  $('#configWarn').classList.remove('hidden');
+  showLogin();
+} else {
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      const p = prompt('סיסמה חדשה (6 תווים לפחות):');
+      if (p) { const { error } = await sb.auth.updateUser({ password: p }); toast(error ? error.message : 'הסיסמה עודכנה ✓'); }
+    }
+    if (session) setTimeout(() => enterApp(session), 0); else showLogin();
+  });
+}
+</script>
+</body>
+</html>
