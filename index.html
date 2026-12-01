@@ -121,6 +121,16 @@
 
     <!-- הוספה / עריכה -->
     <section id="tab-add">
+      <div class="card hidden" id="sharedCard" style="border:2px solid var(--brand)">
+        <h2>📥 <span id="sharedTitle">התקבלו קבלות מהשיתוף</span></h2>
+        <p class="hint" style="margin-top:0">מה זה?</p>
+        <div class="row">
+          <button class="btn danger" type="button" data-shared="expense">הוצאות</button>
+          <button class="btn" type="button" data-shared="income" style="background:var(--inc)">הכנסות</button>
+        </div>
+        <button class="btn ghost full small" style="margin-top:8px" type="button" data-shared="cancel">ביטול</button>
+      </div>
+
       <div class="card" id="bulkCard">
         <h2>📸 העלאה מרוכזת עם סריקה</h2>
         <p class="hint" style="margin-top:0">בוחרים כמה קבלות (תמונות או PDF). כל אחת נסרקת ונוספת לבד עם התאריך, הסכום והספק. אחר כך עוברים ברשימה ומאשרים.</p>
@@ -305,6 +315,7 @@ async function enterApp(session){
   const { data } = await sb.from('team_members').select('email').limit(1);
   $('#notMember').classList.toggle('hidden', !!(data && data.length));
   await loadYear();
+  checkShared();
 }
 
 /* ---------- טעינת נתונים ---------- */
@@ -555,10 +566,12 @@ $('#bulkFiles').addEventListener('change', e => {
   $('#bulkBtn').disabled = !n;
 });
 
-$('#bulkBtn').addEventListener('click', async () => {
-  const files = [...$('#bulkFiles').files];
+$('#bulkBtn').addEventListener('click', () => runBulk([...$('#bulkFiles').files], bulkKind));
+
+async function runBulk(files, bulkKind){
   if (!files.length) return;
   if (files.length > 30) return toast('עד 30 קבצים בכל פעם');
+  showTab('add'); $('#bulkCard').scrollIntoView({ behavior: 'smooth' });
   const btn = $('#bulkBtn'); btn.disabled = true; btn.textContent = 'עובד… לא לסגור את הדף';
   const box = $('#bulkProgress');
   box.innerHTML = files.map((f, i) => `<div class="pg" id="pg${i}">⏳ ${esc(f.name)}</div>`).join('');
@@ -615,7 +628,41 @@ $('#bulkBtn').addEventListener('click', async () => {
   if (years.size && !years.has(year)) { year = Math.max(...years); fillYearSelects(); }
   await loadYear();
   $('#kindSel').value = 'review'; renderList();
-});
+}
+
+/* ---------- קבלות ששותפו מוואטסאפ / מייל / גלריה ---------- */
+let sharedFiles = [];
+async function checkShared(){
+  if (!('caches' in window)) return;
+  try {
+    const cache = await caches.open('shared-receipts');
+    const keys = await cache.keys();
+    if (!keys.length) return;
+    sharedFiles = [];
+    for (const k of keys) {
+      const res = await cache.match(k);
+      const blob = await res.blob();
+      const name = decodeURIComponent(res.headers.get('x-name') || 'receipt');
+      sharedFiles.push(new File([blob], name, { type: res.headers.get('content-type') || blob.type }));
+      await cache.delete(k);
+    }
+    if (location.search.includes('shared')) history.replaceState(null, '', location.pathname);
+    if (!sharedFiles.length) return;
+    $('#sharedTitle').textContent = sharedFiles.length === 1 ? 'התקבלה קבלה אחת מהשיתוף' : `התקבלו ${sharedFiles.length} קבלות מהשיתוף`;
+    $('#sharedCard').classList.remove('hidden');
+    showTab('add'); window.scrollTo(0, 0);
+  } catch (e) { console.warn(e); }
+}
+$$('#sharedCard [data-shared]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.shared;
+  $('#sharedCard').classList.add('hidden');
+  const files = sharedFiles; sharedFiles = [];
+  if (k !== 'cancel') runBulk(files, k);
+}));
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+}
 
 /* ---------- סיכום ---------- */
 function renderSummary(){
